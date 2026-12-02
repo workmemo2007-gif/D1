@@ -9,7 +9,7 @@
   // أيقونة كل قسم حسب اسمه
   const ICONS = [['دجاج','fa-drumstick-bite'],['لحم','fa-bacon'],['سمك','fa-fish'],['كومبير','fa-bowl-food'],
     ['معكرون','fa-bowl-food'],['سندويج','fa-burger'],['صاج','fa-pizza-slice'],['سلط','fa-leaf'],
-    ['حساء','fa-mug-hot'],['فطور','fa-egg'],['عصير','fa-martini-glass-citrus']];
+    ['حساء','fa-mug-hot'],['حلو','fa-cookie-bite'],['كيتو','fa-bacon'],['فطور','fa-egg'],['عصير','fa-martini-glass-citrus']];
   // معرّفات الأقسام التي تستخدمها روابط الفوتر
   const SLUGS = [['دجاج','cat-chicken'],['لحم','cat-meat'],['سمك','cat-fish'],['سلط','cat-salads']];
   const pick = (list, name, def) => list.find(([k]) => name.includes(k))?.[1] ?? def;
@@ -29,25 +29,38 @@
   };
 
   async function buildMenu() {
-    const [cats, items] = await Promise.all([
+    const [cats, items, subs] = await Promise.all([
       get('categories?select=id,name&order=sort_order'),
       // الزبون يرى فقط الأطباق المتوفرة التي لها كمية
-      get('menu_items?select=id,category_id,name,price,image_url,description&is_available=eq.true&stock=gt.0&order=sort_order&limit=1000')
+      get('menu_items?select=id,category_id,subcategory_id,name,price,image_url,description&is_available=eq.true&stock=gt.0&order=sort_order&limit=1000'),
+      get('subcategories?select=id,category_id,name&order=sort_order').catch(() => [])
     ]);
+    const toDish = i => ({
+      id: 'd' + i.id,
+      name: { ar: i.name, en: i.name },
+      desc: { ar: i.description || '', en: i.description || '' },
+      price: i.price, cal: 0, img: i.image_url || customLogoUrl
+    });
     return cats.map(c => {
-      const dishes = items.filter(i => i.category_id === c.id).map(i => ({
-        id: 'd' + i.id,
-        name: { ar: i.name, en: i.name },
-        desc: { ar: i.description || '', en: i.description || '' },
-        price: i.price, cal: 0, img: i.image_url || customLogoUrl
-      }));
-      if (!dishes.length) return null;
+      const mine = items.filter(i => i.category_id === c.id);
+      if (!mine.length) return null;
+      const branches = subs.filter(x => x.category_id === c.id);
+      let groups;
+      if (branches.length) {
+        groups = branches.map(b => ({ title: { ar: b.name, en: b.name }, dishes: mine.filter(i => i.subcategory_id === b.id).map(toDish) }));
+        const loose = mine.filter(i => !branches.some(b => b.id === i.subcategory_id));
+        if (loose.length) groups.push({ title: { ar: 'أخرى', en: 'Other' }, dishes: loose.map(toDish) });
+        groups = groups.filter(g => g.dishes.length);
+      } else {
+        groups = [{ title: { ar: 'الأطباق', en: 'Dishes' }, dishes: mine.map(toDish) }];
+      }
+      const all = groups.flatMap(g => g.dishes);
       return {
         id: pick(SLUGS, c.name, 'cat-' + c.id),
         title: { ar: c.name, en: c.name },
         icon: pick(ICONS, c.name, 'fa-utensils'),
-        headerImg: (dishes.find(d => d.img !== customLogoUrl) || dishes[0]).img,
-        subCategories: [{ title: { ar: 'الأطباق', en: 'Dishes' }, dishes }]
+        headerImg: (all.find(d => d.img !== customLogoUrl) || all[0]).img,
+        subCategories: groups
       };
     }).filter(Boolean);
   }
