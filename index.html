@@ -672,7 +672,7 @@
             menuData.forEach((cat, index) => {
                 const isActive = cat.id === activeCategoryId;
                 const btn = document.createElement('button');
-                const isLastItem = (index === 12);
+                const isLastItem = (index === menuData.length - 1 && menuData.length % 3 === 1);
 
                 btn.className = `category-btn flex items-center justify-center gap-1.5 border rounded-xl py-2 px-2 text-xs font-bold shadow-sm truncate backdrop-blur-sm ${
                     isLastItem ? 'col-span-3' : ''
